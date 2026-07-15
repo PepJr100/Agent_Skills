@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="en-GB" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Outcome Roadmap</title>
+<!--
+  ============================================================================
+  OUTCOME ROADMAP — HTML board renderer (template)
+  A second reference renderer for the Outcome Roadmap Framework Spec, alongside
+  the tldraw canvas in the spec's §5. Self-contained: one file, no build, no
+  dependencies. Double-click it and it opens.
+
+  IMPLEMENTS the spec's §1–§4, which are medium-agnostic:
+    horizontal axis = delivery-status bands (NOW / NEXT / LATER / DONE-far-right)
+    within LATER    = ranked left→right by value × confidence
+    vertical axis   = Outcome / Why / Initiative / Metrics / Key Features
+    colour          = state, except the Outcome tint, which is column identity
+
+  DELIBERATELY IGNORES §5. That section is a recipe for working around tldraw's
+  limits (200px fixed notes, 13 fixed colours, hardcoded black labels, no
+  overlays). None of those constraints exist here. Where §5 and the framework
+  proper disagree, follow the framework. The clearest case is §5C: it says give
+  metrics their own done/not-done COLOUR PAIR, but only because a flat canvas
+  card can't carry a sticker. The framework proper (§2 Row 4) wants a light-blue
+  card with a green ✓ or purple +1 badge ON it. HTML can do the real thing.
+
+  ---------------------------------------------------------------------------
+  TO USE THIS TEMPLATE — three edits, in order:
+    1. PALETTE  — swap the placeholder tokens below for your brand's. Look for
+                  an existing theme.css / design-tokens file in the repo FIRST.
+                  Keep the seven state hues semantically where they are.
+    2. META     — title, subtitle, header chips.
+    3. BOARD    — replace the example columns with your own §4 structured spec.
+  Edit the data, never the DOM. The renderer handles banding, ranking, layout.
+
+  The example BOARD deliberately reuses the platform-engineering domain from the
+  framework spec's own §4 YAML (Monitoring 3.2, Platform Engineers) so the two
+  documents speak the same worked example. Delete it.
+  ============================================================================
+-->
+<style>
+/* ===========================================================================
+   1. PALETTE — SWAP THIS BLOCK
+   Placeholder neutrals + the framework's seven state hues. Brand-agnostic on
+   purpose: these are a working default, not a recommendation. If the project
+   has design tokens, map onto them and delete these.
+   =========================================================================== */
+:root, [data-mode="light"] {
+  /* --- surfaces & ink (swap for brand) --- */
+  --bg:#f6f6f4; --surface:#ffffff; --panel:#eeeff0; --panel-2:#e6e8ea;
+  --ink:#1d2223; --muted:#5b6567; --faint:#8b9497;
+  --line:#e3e5e6; --line-strong:#cfd3d5;
+  --accent:#3d6c8c; --accent-strong:#2f5570; --accent-soft:#e5eef4;
+  --accent-2:#c8834f;                       /* Epic Theme header */
+  --accent-2-soft:#f7ebe0;                  /* Epic Story body   */
+  --accent-2-deep:#8f5326;
+  --shadow:0 1px 3px rgba(20,26,28,.06), 0 10px 26px rgba(20,26,28,.06);
+
+  /* --- fonts (swap for brand) --- */
+  --font-ui:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-serif:Georgia,"Times New Roman",serif;   /* the Why row: rationale, not work */
+  --font-mono:ui-monospace,Menlo,Consolas,monospace;
+  --radius-card:12px; --radius-pill:999px;
+
+  /* --- FEATURE STATE (spec §2 Row 5). Colour = state. Keep these semantic. --- */
+  --s-todo-ink:#8a6a24; --s-todo-bg:#f8f0d9; --s-todo-line:#e8d7a7;  /* yellow */
+  --s-next-ink:#985f31; --s-next-bg:#f8e8d8; --s-next-line:#edceaf;  /* orange */
+  --s-prog-ink:#2a6079; --s-prog-bg:#e2eef4; --s-prog-line:#b4d4e3;  /* blue   */
+  --s-done-ink:#2f7d55; --s-done-bg:#e6f1ea; --s-done-line:#bfe0cc;  /* green  */
+  --s-dec-ink:#5f57a0;  --s-dec-bg:#eceaf7;  --s-dec-line:#d0cbec;   /* purple */
+  --s-blok-ink:#b0574a; --s-blok-bg:#f5e7e2; --s-blok-line:#e6c7bd;  /* pink   */
+  --s-depr-ink:#7a7183; --s-depr-bg:#efedf2; --s-depr-line:#dcd7e2;  /* mauve  */
+
+  /* --- METRIC family — its own hue, never a feature colour (§5C's intent) --- */
+  --met-ink:#3f6076; --met-bg:#e9f0f5; --met-line:#c8d9e4;
+
+  --key-w:132px; --lane-w:250px; --band-gap:30px;
+}
+[data-mode="dark"] {
+  --bg:#14181a; --surface:#1d2325; --panel:#242b2e; --panel-2:#2d3538;
+  --ink:#eef2f3; --muted:#a4b0b3; --faint:#7d8a8d;
+  --line:#2f3739; --line-strong:#3c4548;
+  --accent:#6fa8c9; --accent-strong:#8fc0dc; --accent-soft:rgba(111,168,201,.16);
+  --accent-2:#dc9a63; --accent-2-soft:rgba(220,154,99,.16); --accent-2-deep:#eeb98a;
+  --shadow:0 1px 2px rgba(0,0,0,.4), 0 14px 34px rgba(0,0,0,.42);
+
+  --s-todo-ink:#e8cf8a; --s-todo-bg:#33290f; --s-todo-line:#6a5623;
+  --s-next-ink:#e0a878; --s-next-bg:#38230f; --s-next-line:#704a26;
+  --s-prog-ink:#8ec9e2; --s-prog-bg:#132b36; --s-prog-line:#2c5567;
+  --s-done-ink:#7fd8a3; --s-done-bg:#15311f; --s-done-line:#295f3c;
+  --s-dec-ink:#b3a9f0;  --s-dec-bg:#241f3d;  --s-dec-line:#443b6e;
+  --s-blok-ink:#f0a99a; --s-blok-bg:#34201a; --s-blok-line:#6e3f37;
+  --s-depr-ink:#b6adc2; --s-depr-bg:#272430; --s-depr-line:#453f52;
+  --met-ink:#9dc3da; --met-bg:#17272f; --met-line:#31495a;
+}
+
+/* ===========================================================================
+   2. STRUCTURE — you should rarely need to touch anything below here.
+   =========================================================================== */
+* { box-sizing:border-box; }
+html,body { height:100%; }
+body {
+  margin:0; background:var(--bg); color:var(--ink); font-family:var(--font-ui);
+  -webkit-font-smoothing:antialiased; display:flex; flex-direction:column; overflow:hidden;
+}
+
+/* ---- Page header ---- */
+header {
+  flex:none; display:flex; align-items:center; gap:18px;
+  padding:14px 22px; border-bottom:1px solid var(--line); background:var(--surface); z-index:10;
+}
+.brand { display:flex; align-items:center; gap:11px; }
+.brand .mark {
+  width:28px; height:28px; border-radius:8px; flex:none; background:var(--accent);
+}
+.brand h1 {
+  margin:0; font-family:var(--font-serif); font-weight:500; font-size:20px;
+  letter-spacing:-.02em; white-space:nowrap;
+}
+.brand h1 span { color:var(--faint); font-style:italic; }
+.tagline {
+  font-size:12.5px; color:var(--muted); line-height:1.45; max-width:640px;
+  border-left:1px solid var(--line-strong); padding-left:18px;
+}
+.meta { margin-left:auto; display:flex; align-items:center; gap:8px; flex:none; }
+.chip {
+  font:500 11px var(--font-ui); color:var(--muted); background:var(--panel);
+  border:1px solid var(--line); border-radius:var(--radius-pill); padding:4px 10px; white-space:nowrap;
+}
+.chip b { font-family:var(--font-mono); font-weight:600; color:var(--ink); }
+.toggle {
+  font:600 11.5px var(--font-ui); cursor:pointer; color:var(--ink); background:var(--surface);
+  border:1px solid var(--line-strong); border-radius:var(--radius-pill); padding:5px 12px;
+}
+.toggle:hover { border-color:var(--accent); color:var(--accent); }
+
+/* ---- Board scrollport ----
+   The board owns BOTH scroll axes. This is load-bearing: sticky row labels
+   (left) and sticky band banners (top) resolve against the nearest scrollport,
+   so if the page scrolled vertically instead, the banners would stick to the
+   document and drift off the board. Header sits outside, fixed. ---- */
+.scroll { flex:1; overflow:auto; }
+
+/* No align-items:start here. Cells must STRETCH so every card fills its row
+   band and the five rows read straight across; vertical alignment is what
+   carries nesting (§1). With align-items:start, height:100% on a card resolves
+   against auto and the rows go ragged. */
+.board { display:grid; width:max-content; padding:0 26px 60px 0; position:relative; }
+.cell { padding:5px 6px; min-width:0; position:relative; z-index:1; }
+
+/* Column identity wash — lets the eye trace an Outcome column downward (§2 Row 1).
+   color-mix means one --hue per column works in light AND dark. */
+.wash {
+  grid-row:2 / 7; z-index:0; margin:2px 3px 10px; border-radius:14px;
+  background:color-mix(in oklab, var(--hue) 5%, transparent);
+  border:1px solid color-mix(in oklab, var(--hue) 13%, transparent);
+}
+
+/* ---- Left-margin key (§1: the reading instructions, not content) ---- */
+.key { position:sticky; left:0; z-index:3; background:var(--bg); padding:5px 12px 5px 22px; }
+.key-inner {
+  height:100%; border-radius:10px; background:var(--panel-2); border:1px solid var(--line);
+  padding:11px 10px; display:flex; align-items:flex-start;
+}
+.key-inner span {
+  font:800 10px var(--font-ui); letter-spacing:.11em; text-transform:uppercase;
+  color:var(--ink); line-height:1.4;
+}
+.key-inner em {
+  font-weight:500; text-transform:none; letter-spacing:0; color:var(--faint); font-style:normal;
+}
+.key-corner { position:sticky; left:0; top:0; z-index:5; background:var(--bg); }
+.key-shadow {
+  position:sticky; left:0; grid-row:1 / 7; z-index:2;
+  width:1px; background:var(--line-strong); margin-left:-1px;
+}
+
+/* ---- Band banners (§5H: light bars spanning their band's columns) ---- */
+.banner-cell { position:sticky; top:0; z-index:4; background:var(--bg); padding:12px 6px 8px; }
+.banner {
+  border-radius:9px; background:var(--panel); border:1px solid var(--line-strong);
+  padding:7px 14px; display:flex; align-items:baseline; gap:10px;
+}
+.banner b { font:800 11px var(--font-ui); letter-spacing:.13em; text-transform:uppercase; color:var(--ink); }
+.banner i { font:400 10.5px var(--font-ui); font-style:normal; color:var(--faint); }
+.banner--now { background:var(--accent-soft); border-color:color-mix(in oklab, var(--accent) 35%, transparent); }
+.banner--now b { color:var(--accent-strong); }
+
+/* ---- Row 1 · Outcome ---- */
+.outcome {
+  border-radius:var(--radius-card); padding:11px 13px 12px; height:100%;
+  background:color-mix(in oklab, var(--hue) 16%, var(--surface));
+  border:1px solid color-mix(in oklab, var(--hue) 42%, var(--surface));
+  border-bottom:3px solid color-mix(in oklab, var(--hue) 62%, var(--surface));
+}
+.outcome-top { display:flex; align-items:baseline; gap:7px; margin-bottom:5px; }
+.outcome h2 { margin:0; font:700 14.5px var(--font-ui); letter-spacing:-.015em; line-height:1.25; }
+.outcome .id { font:600 11px var(--font-mono); color:var(--ink); opacity:.5; }
+.outcome .scope { display:block; font:500 11.5px var(--font-ui); color:var(--muted); margin-top:2px; }
+.outcome-foot { display:flex; flex-wrap:wrap; gap:5px; margin-top:9px; }
+.tag {
+  font:700 9px var(--font-ui); letter-spacing:.08em; text-transform:uppercase;
+  border-radius:var(--radius-pill); padding:3px 8px;
+  background:color-mix(in oklab, var(--ink) 7%, transparent); color:var(--muted);
+}
+.tag--status { background:color-mix(in oklab, var(--hue) 55%, var(--surface)); color:var(--ink); }
+.tag--rank { font-family:var(--font-mono); letter-spacing:0; }
+
+/* ---- Row 2 · Why (neutral grey — the only row that isn't "doing", §2 Row 2) ---- */
+.why {
+  border-radius:var(--radius-card); background:var(--panel); border:1px solid var(--line);
+  padding:11px 13px; height:100%;
+  font:400 12.5px/1.5 var(--font-serif); color:var(--muted);
+}
+
+/* ---- Row 3 · Initiative (Epic Theme header + Epic Story body, §2 Row 3) ---- */
+.init {
+  border-radius:var(--radius-card); overflow:hidden; height:100%;
+  border:1px solid var(--s-next-line); background:var(--surface);
+  display:flex; flex-direction:column;            /* so the story fills the row band */
+}
+.theme {
+  background:var(--accent-2); color:#fff; padding:9px 12px; flex:none;
+  font:700 12px/1.3 var(--font-ui); letter-spacing:-.01em;
+}
+[data-mode="dark"] .theme { color:#241304; }
+.story { background:var(--accent-2-soft); padding:10px 12px; font-size:11.5px; line-height:1.5; flex:1; }
+.story .lbl {
+  font:800 9px var(--font-ui); letter-spacing:.09em; color:var(--accent-2-deep);
+  margin-right:5px; text-transform:uppercase;
+}
+.story .for { color:var(--muted); display:block; margin-bottom:4px; }
+.story .out { color:var(--ink); display:block; }
+
+/* ---- Row 4 · Metrics — light-blue card + overlaid badge, per §2 Row 4 ---- */
+.stack { display:flex; flex-direction:column; gap:7px; }
+.metric {
+  display:flex; gap:9px; align-items:flex-start;
+  border-radius:10px; background:var(--met-bg); border:1px solid var(--met-line);
+  padding:8px 10px; font-size:11.5px; line-height:1.45; color:var(--met-ink);
+}
+.badge {
+  flex:none; width:16px; height:16px; border-radius:5px; margin-top:1px;
+  display:grid; place-items:center; font:700 9px var(--font-ui);
+  border:1.5px solid var(--met-line); background:transparent; color:transparent;
+}
+.metric--done .badge   { background:var(--s-done-ink); border-color:var(--s-done-ink); color:#fff; }
+.metric--flight .badge { background:var(--s-dec-ink);  border-color:var(--s-dec-ink);  color:#fff; font-size:8px; }
+.metric--done .txt { opacity:.72; }
+
+/* ---- Row 5 · Key Features — colour = state (§2 Row 5) ---- */
+.feat { border-radius:10px; padding:8px 10px 8px 11px; font-size:11.5px; line-height:1.45; border:1px solid; border-left-width:4px; }
+.feat .st { display:block; font:800 8.5px var(--font-ui); letter-spacing:.1em; text-transform:uppercase; opacity:.75; margin-bottom:3px; }
+.f-to_do         { background:var(--s-todo-bg); border-color:var(--s-todo-line); color:var(--s-todo-ink); border-left-color:var(--s-todo-ink); }
+.f-next          { background:var(--s-next-bg); border-color:var(--s-next-line); color:var(--s-next-ink); border-left-color:var(--s-next-ink); }
+.f-in_progress   { background:var(--s-prog-bg); border-color:var(--s-prog-line); color:var(--s-prog-ink); border-left-color:var(--s-prog-ink); }
+.f-done          { background:var(--s-done-bg); border-color:var(--s-done-line); color:var(--s-done-ink); border-left-color:var(--s-done-ink); }
+.f-tech_decision { background:var(--s-dec-bg);  border-color:var(--s-dec-line);  color:var(--s-dec-ink);  border-left-color:var(--s-dec-ink); }
+.f-blocked       { background:var(--s-blok-bg); border-color:var(--s-blok-line); color:var(--s-blok-ink); border-left-color:var(--s-blok-ink); }
+.f-deprioritised { background:var(--s-depr-bg); border-color:var(--s-depr-line); color:var(--s-depr-ink); border-left-color:var(--s-depr-ink); }
+
+/* ---- Legend panel (§5E: right of the last column, never the left margin) ---- */
+.legend {
+  grid-row:2 / 7; margin:5px 6px; width:300px; align-self:start;
+  border-radius:var(--radius-card); background:var(--surface);
+  border:1px solid var(--line); box-shadow:var(--shadow); padding:14px 15px;
+}
+.legend h3 { margin:0 0 4px; font:800 10px var(--font-ui); letter-spacing:.11em; text-transform:uppercase; color:var(--ink); }
+.legend .note { font:400 11px/1.5 var(--font-ui); color:var(--faint); margin:0 0 12px; }
+.legend h4 { margin:14px 0 7px; font:700 9.5px var(--font-ui); letter-spacing:.1em; text-transform:uppercase; color:var(--faint); }
+.legend h4:first-of-type { margin-top:0; }
+.sw { display:flex; gap:9px; align-items:flex-start; margin-bottom:6px; font-size:11px; line-height:1.45; }
+.sw-dot { flex:none; width:13px; height:13px; border-radius:4px; border:1px solid; margin-top:1px; }
+.sw-txt { color:var(--muted); }
+.sw-txt b { color:var(--ink); font-weight:600; }
+.sw-txt code { font:400 10px var(--font-mono); color:var(--accent); background:var(--accent-soft); padding:1px 4px; border-radius:4px; }
+.legend .rule { height:1px; background:var(--line); margin:14px 0; }
+.legend .src { font:400 10.5px/1.55 var(--font-ui); color:var(--faint); }
+.legend .src a { color:var(--accent); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="mark"></div><!-- swap for a logo <svg> -->
+    <h1 id="h-title"></h1>
+  </div>
+  <p class="tagline" id="h-sub"></p>
+  <div class="meta" id="h-meta"></div>
+</header>
+
+<div class="scroll"><div class="board" id="board"></div></div>
+
+<script>
+/* ===========================================================================
+   3. META — SWAP THIS
+   =========================================================================== */
+const META = {
+  title: "Platform",
+  titleTail: "Outcome Roadmap",
+  subtitle: "Read left → right for <em>when</em>, top → bottom for <em>detail</em>: " +
+            "execs read Outcome + Why, delivery lives in Metrics + Features.",
+  chips: [ ["Updated", "2026-01-01"], ["Source", "ROADMAP.md"] ],
+  source: `<b>Source:</b> <code>ROADMAP.md</code>. Structured per the
+           <a href="https://github.com/PepJr100/Agent_Skills/tree/main/outcome_roadmaps">Outcome Roadmap Framework Spec</a> §1–§4.
+           Content lives in the <code>BOARD</code> array in this file's source — edit the data, not the DOM.`
+};
+
+/* ===========================================================================
+   4. BOARD — SWAP THIS. The §4 structured spec; the canonical content.
+
+   status : done | in_progress | next | not_started  -> band (DONE/NOW/NEXT/LATER)
+   rank   : order WITHIN the band; 1 = highest value × confidence. Matters most
+            in LATER, which is the band the spec says to rank.
+   hue    : the Outcome's identity colour. Decorative, NOT load-bearing (§5G) —
+            it never propagates down the column. Pick anything distinct.
+   metric state   : not_met | in_flight | done
+   feature status : to_do | next | in_progress | done | tech_decision | blocked | deprioritised
+
+   Voice per row is not decoration — it is the spec's §3 contract:
+     why     -> present-tense PROBLEM   "<Persona> cannot <X>, making <Y> hard."
+     theme   -> imperative title        "<Verb> <object>"
+     story   -> persona's first person  "FOR: <persona> OUTCOME: I <achieved state>"
+     metric  -> declarative done-state, binary-checkable
+     feature -> imperative, verb-first
+   One idea per card. Under ~12 words. If it needs "and", split it.
+   =========================================================================== */
+const BOARD = [
+
+/* ---- NOW ---------------------------------------------------------------- */
+{
+  id:"1.1", name:"Optimise Automation", scope:"Pipeline drift", hue:"#3d6c8c",
+  status:"in_progress", rank:1, value:"high", confidence:"high", statusText:"In progress",
+  why:"Platform Engineers cannot trust the deployed config matches the declared one, so every release starts with manual archaeology.",
+  initiatives:[
+    { theme:"Resolve current drift",
+      story:{ for:"Platform Engineers", outcome:"I know the deployed estate matches what we declared." },
+      metrics:[
+        { text:"Sandbox declared and deployed configurations match", state:"done" },
+        { text:"Drift is reported within one pipeline run", state:"in_flight" },
+        { text:"If one tile fails, the pipeline completes the others", state:"not_met" }
+      ],
+      features:[
+        { text:"Compare test pipeline and deployed configuration", status:"done" },
+        { text:"Report drift per tile", status:"in_progress" },
+        { text:"Decouple tile failure from pipeline failure", status:"to_do" }
+      ] },
+    { theme:"Troubleshoot certificate rotation",
+      story:{ for:"Platform Engineers", outcome:"I am confident rotation will not page me at 3am." },
+      metrics:[
+        { text:"Rotation completes unattended in staging", state:"not_met" }
+      ],
+      features:[
+        { text:"Look at issues with certs and Maestro", status:"in_progress" },
+        { text:"Pick the rotation strategy", status:"tech_decision" }
+      ] }
+  ]
+},
+
+/* ---- NEXT --------------------------------------------------------------- */
+{
+  id:"2.1", name:"Self-Service Onboarding", scope:null, hue:"#c8834f",
+  status:"next", rank:1, value:"high", confidence:"med", statusText:"Next",
+  why:"New teams wait days on a Platform Engineer to get a namespace, so onboarding is a queue rather than a self-serve path.",
+  initiatives:[
+    { theme:"Let teams provision their own namespace",
+      story:{ for:"Application teams", outcome:"I can get a working namespace without filing a ticket." },
+      metrics:[
+        { text:"A team provisions a namespace with no human in the loop", state:"not_met" },
+        { text:"Provisioning completes inside ten minutes", state:"not_met" }
+      ],
+      features:[
+        { text:"Build the namespace request API", status:"next" },
+        { text:"Add quota defaults per team tier", status:"next" },
+        { text:"Retire the onboarding ticket queue", status:"to_do" },
+        { text:"Wait on the platform team's RBAC model", status:"blocked" }
+      ] }
+  ]
+},
+
+/* ---- LATER — ranked left→right by value × confidence --------------------- */
+{
+  /* This column is the framework spec's own §4 YAML example, rendered. */
+  id:"3.2", name:"Monitoring", scope:"Logs", hue:"#6a8f5b",
+  status:"not_started", rank:1, value:"high", confidence:"med", statusText:"Future",
+  why:"Platform Engineers cannot diagnose issues without centralised logs, slowing root-cause analysis.",
+  initiatives:[
+    { theme:"Document details of available platform logs",
+      story:{ for:"Platform Engineers", outcome:"I can go to one place and see the platform's health." },
+      metrics:[
+        { text:"An overview of the logs is documented", state:"in_flight" },
+        { text:"Which logs are sent, and where, is documented", state:"not_met" }
+      ],
+      features:[
+        { text:"Discover dashboards platform engineers already use", status:"in_progress" },
+        { text:"Build a dashboard on key scale indicators", status:"to_do" },
+        { text:"Drop the legacy log shipper", status:"deprioritised" }
+      ] }
+  ]
+},
+{
+  id:"4.1", name:"Cost Attribution", scope:null, hue:"#7a63a8",
+  status:"not_started", rank:2, value:"med", confidence:"low", statusText:"Future",
+  why:"Finance cannot tell which team spent what, so platform cost lands as one unexplainable line item.",
+  initiatives:[
+    { theme:"Attribute spend to a team",
+      story:{ for:"Finance", outcome:"I can see what each team costs without asking an engineer." },
+      metrics:[
+        { text:"Every workload carries an owning-team label", state:"not_met" },
+        { text:"Monthly spend splits by team without manual work", state:"not_met" }
+      ],
+      features:[
+        { text:"Mandate the owning-team label at admission", status:"to_do" },
+        { text:"Choose the cost-allocation tool", status:"tech_decision" }
+      ] }
+  ]
+},
+
+/* ---- DONE — parked far right as a delivered-work archive (§1) ------------ */
+{
+  /* Sibling of 3.2: the stream number groups them, the decimal is the iteration. */
+  id:"3.1", name:"Monitoring", scope:"Dashboards", hue:"#3f8a6a",
+  status:"done", rank:1, value:"high", confidence:"high", statusText:"Done",
+  why:"Platform Engineers had no single view of platform health, so every incident began by hunting for the right dashboard.",
+  initiatives:[
+    { theme:"Give the platform one health view",
+      story:{ for:"Platform Engineers", outcome:"I open one dashboard and know if the platform is well." },
+      metrics:[
+        { text:"One dashboard shows platform health end to end", state:"done" },
+        { text:"On-call uses it as the first port of call", state:"done" }
+      ],
+      features:[
+        { text:"Ship the platform health dashboard", status:"done" },
+        { text:"Fold it into the on-call runbook", status:"done" }
+      ] }
+  ]
+}
+];
+
+/* ===========================================================================
+   5. RENDERER — you should not need to edit below this line.
+   =========================================================================== */
+const BANDS = [
+  { key:"in_progress", label:"Now / In Progress", note:"what the team is on" },
+  { key:"next",        label:"Next",              note:"queued and ready" },
+  { key:"not_started", label:"Later",             note:"ranked left → right by value × confidence" },
+  { key:"done",        label:"Done",              note:"delivered — archive" }
+];
+const ROWS = [
+  { label:"Outcome" }, { label:"Why" }, { label:"Initiative" },
+  { label:"Metrics", sub:"when are we done?" }, { label:"Key Features" }
+];
+const F_LABEL = {
+  to_do:"To do", next:"Next", in_progress:"In progress", done:"Done",
+  tech_decision:"Tech decision", blocked:"Blocked", deprioritised:"De-prioritised"
+};
+
+const el = (t, c, h) => { const n = document.createElement(t); if (c) n.className = c; if (h != null) n.innerHTML = h; return n; };
+const esc = s => String(s).replace(/[&<>]/g, m => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;" }[m]));
+
+function header() {
+  document.getElementById("h-title").innerHTML = `${esc(META.title)} — <span>${esc(META.titleTail)}</span>`;
+  document.title = `${META.title} — ${META.titleTail}`;
+  document.getElementById("h-sub").innerHTML = META.subtitle;
+  const m = document.getElementById("h-meta");
+  META.chips.forEach(([k, v]) => m.appendChild(el("span", "chip", `${esc(k)} <b>${esc(v)}</b>`)));
+  const b = el("button", "toggle"); b.id = "mode"; m.appendChild(b);
+}
+
+function render() {
+  const board = document.getElementById("board");
+  const cols = BANDS.map(b => ({
+    band: b,
+    outcomes: BOARD.filter(o => o.status === b.key).sort((x, y) => x.rank - y.rank)
+  })).filter(g => g.outcomes.length);
+
+  /* Track list: key | (band-gap | lanes...)* | band-gap | legend.
+     An Outcome's width IS its initiative count — that's the nesting rule (§1). */
+  const tracks = ["var(--key-w)"];
+  const groups = [];
+  cols.forEach((g, gi) => {
+    if (gi) tracks.push("var(--band-gap)");
+    const start = tracks.length + 1;                    // 1-based grid line
+    g.outcomes.forEach(o => {
+      o._from = tracks.length + 1;
+      o.initiatives.forEach(() => tracks.push("var(--lane-w)"));
+      o._span = o.initiatives.length;
+    });
+    groups.push({ band: g.band, start, end: tracks.length + 1 });
+  });
+  tracks.push("var(--band-gap)", "auto");
+  const legendCol = tracks.length;
+  board.style.gridTemplateColumns = tracks.join(" ");
+  board.style.gridTemplateRows = "auto auto auto auto auto auto";
+
+  /* Leave gridRow alone when no row is given, so the stylesheet's own grid-row
+     (.wash, .legend) wins. Assigning undefined here stringifies to "undefined",
+     clobbers the rule inline, and silently auto-places the item into a phantom
+     row below the board. */
+  const put = (node, col, row, span) => {
+    node.style.gridColumn = span ? `${col} / span ${span}` : `${col}`;
+    if (row != null) node.style.gridRow = row;
+    board.appendChild(node);
+    return node;
+  };
+
+  /* Left-margin key: all five row labels, including the two unlaned ones (§5A) */
+  put(el("div", "banner-cell key-corner"), 1, 1);
+  ROWS.forEach((r, i) => {
+    put(el("div", "cell key"), 1, i + 2).appendChild(el("div", "key-inner",
+      `<span>${esc(r.label)}${r.sub ? `<br><em>${esc(r.sub)}</em>` : ""}</span>`));
+  });
+  put(el("div", "key-shadow"), 2, 1);
+
+  /* Band banners span the full pixel width of their band's columns (§5H) */
+  groups.forEach(g => {
+    const cell = put(el("div", "banner-cell"), g.start, 1, g.end - g.start);
+    const b = el("div", "banner" + (g.band.key === "in_progress" ? " banner--now" : ""));
+    b.appendChild(el("b", null, esc(g.band.label)));
+    b.appendChild(el("i", null, esc(g.band.note)));
+    cell.appendChild(b);
+  });
+
+  BOARD.forEach(o => {
+    if (!o._from) return;
+    put(el("div", "wash"), o._from, null, o._span).style.setProperty("--hue", o.hue);
+
+    /* Row 1 — Outcome */
+    const oc = el("div", "outcome");
+    oc.style.setProperty("--hue", o.hue);
+    oc.appendChild(el("div", "outcome-top", `<h2>${esc(o.name)}</h2><span class="id">${esc(o.id)}</span>`));
+    if (o.scope) oc.appendChild(el("span", "scope", esc(o.scope)));
+    const foot = el("div", "outcome-foot");
+    foot.appendChild(el("span", "tag tag--status", esc(o.statusText)));
+    if (o.status === "not_started") foot.appendChild(el("span", "tag tag--rank", `rank ${o.rank}`));
+    foot.appendChild(el("span", "tag", `value ${esc(o.value)} · conf ${esc(o.confidence)}`));
+    oc.appendChild(foot);
+    put(el("div", "cell"), o._from, 2, o._span).appendChild(oc);
+
+    /* Row 2 — Why: one card spanning the whole Outcome column */
+    put(el("div", "cell"), o._from, 3, o._span).appendChild(el("div", "why", esc(o.why)));
+
+    /* Rows 3–5 — one lane per Initiative. A Metric or Feature means "this serves
+       the Initiative directly above it", so never break the column. */
+    o.initiatives.forEach((ini, li) => {
+      const col = o._from + li;
+
+      const ic = el("div", "init");
+      ic.appendChild(el("div", "theme", esc(ini.theme)));
+      ic.appendChild(el("div", "story",
+        `<span class="for"><span class="lbl">for</span>${esc(ini.story.for)}</span>` +
+        `<span class="out"><span class="lbl">outcome</span>${esc(ini.story.outcome)}</span>`));
+      put(el("div", "cell"), col, 4).appendChild(ic);
+
+      const ms = el("div", "stack");
+      ini.metrics.forEach(m => {
+        const mc = el("div", "metric metric--" + (m.state === "done" ? "done" : m.state === "in_flight" ? "flight" : "todo"));
+        mc.appendChild(el("span", "badge", m.state === "done" ? "✓" : m.state === "in_flight" ? "+1" : ""));
+        mc.appendChild(el("span", "txt", esc(m.text) + (m.state === "done" ? " ✓" : "")));
+        ms.appendChild(mc);
+      });
+      put(el("div", "cell"), col, 5).appendChild(ms);
+
+      const fs = el("div", "stack");
+      ini.features.forEach(f => {
+        const fc = el("div", "feat f-" + f.status);
+        fc.appendChild(el("span", "st", F_LABEL[f.status]));
+        fc.appendChild(el("span", null, esc(f.text) + (f.status === "done" ? " ✓" : "")));
+        fs.appendChild(fc);
+      });
+      put(el("div", "cell"), col, 6).appendChild(fs);
+    });
+  });
+
+  legend(put(el("div", "legend"), legendCol));
+}
+
+/* Legend: own panel, right of the last column. Never the left margin — the row
+   labels span the full grid height and a legend stacked there collides (§5E).
+   Don't swatch Outcome or Why: the left-margin key already names them. */
+function legend(lg) {
+  const sw = (bg, line, txt) =>
+    `<div class="sw"><span class="sw-dot" style="background:${bg};border-color:${line}"></span><span class="sw-txt">${txt}</span></div>`;
+  const v = n => `var(--${n})`;
+  lg.innerHTML =
+    `<h3>How to read this board</h3>
+     <p class="note">Band = <b>when</b>. Card colour = <b>state</b>. An Outcome's tint is identity only —
+     it lets you trace a column down, and never propagates to the cards below it.</p>
+     <h4>Card types in a column</h4>` +
+    sw(v("accent-2"), v("accent-2"), `<b>Epic Theme</b> — imperative title <br><code>&lt;Verb&gt; &lt;object&gt;</code>`) +
+    sw(v("accent-2-soft"), v("s-next-line"), `<b>Epic Story</b> — the persona's own voice <br><code>FOR: … OUTCOME: I &lt;achieved state&gt;</code>`) +
+    sw(v("met-bg"), v("met-line"), `<b>Metric</b> — declarative done-state, binary-checkable <br><code>&lt;thing&gt; &lt;is in target state&gt;</code>`) +
+    `<h4>Metric badges</h4>` +
+    sw("transparent", v("met-line"), `<b>Not met</b> — the signal isn't there yet`) +
+    sw(v("s-dec-ink"), v("s-dec-ink"), `<b>+1 · in flight</b> — one step from done`) +
+    sw(v("s-done-ink"), v("s-done-ink"), `<b>✓ met</b> — a tick on the card, not a new card colour`) +
+    `<h4>Feature state</h4>` +
+    sw(v("s-todo-bg"), v("s-todo-ink"), `<b>To do</b>`) +
+    sw(v("s-next-bg"), v("s-next-ink"), `<b>Next</b>`) +
+    sw(v("s-prog-bg"), v("s-prog-ink"), `<b>In progress</b>`) +
+    sw(v("s-done-bg"), v("s-done-ink"), `<b>Done</b>`) +
+    sw(v("s-dec-bg"), v("s-dec-ink"), `<b>Tech decision</b> — a spike or ADR, not a build`) +
+    sw(v("s-blok-bg"), v("s-blok-ink"), `<b>Blocked</b>`) +
+    sw(v("s-depr-bg"), v("s-depr-ink"), `<b>De-prioritised</b>`) +
+    `<div class="rule"></div><p class="src">${META.source}</p>`;
+}
+
+header();
+render();
+
+const btn = document.getElementById("mode");
+const setMode = m => {
+  document.documentElement.dataset.mode = m;
+  btn.textContent = m === "dark" ? "Light" : "Dark";
+};
+btn.onclick = () => setMode(document.documentElement.dataset.mode === "dark" ? "light" : "dark");
+setMode(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+</script>
+</body>
+</html>
