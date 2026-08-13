@@ -22,7 +22,7 @@ Outcome Roadmap Framework Spec, which lives alongside it.
 
 ![An outcome roadmap board: delivery-status bands running across the top, and the
 five-row stack of Outcome, Why, Initiative, Metrics and Key Features running down
-the left](outcome_roadmaps/Screenshot.png)
+the left](outcome_roadmaps/example-board.png)
 
 An example board, rendered from a real project's `ROADMAP.md`. The `NOW` band is
 empty on purpose — nothing was in flight when it was drawn, and a board that
