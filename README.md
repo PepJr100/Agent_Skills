@@ -20,6 +20,14 @@ toward, reconciling the planning doc against what the repo says really happened,
 and letting the detail decay honestly the further out it goes. Built on the
 Outcome Roadmap Framework Spec, which lives alongside it.
 
+![An outcome roadmap board: delivery-status bands running across the top, and the
+five-row stack of Outcome, Why, Initiative, Metrics and Key Features running down
+the left](outcome_roadmaps/Screenshot.png)
+
+An example board, rendered from a real project's `ROADMAP.md`. The `NOW` band is
+empty on purpose — nothing was in flight when it was drawn, and a board that
+hides that is lying at a glance.
+
 ### why-hole
 
 Interrogates a feature or product request before building it. It walks you down
